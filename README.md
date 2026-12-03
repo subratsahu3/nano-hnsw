@@ -1,5 +1,8 @@
 # NanoHNSW: Embedded Vector Search Engine
 
+**Live Interactive Web App:** [https://subratsahu3.github.io/nano-hnsw/](https://subratsahu3.github.io/nano-hnsw/)
+
+
 A pure-math, zero-dependency Approximate Nearest Neighbor (ANN) vector search index using small-world graph exploration and cosine metric spaces.
 
 ## Features

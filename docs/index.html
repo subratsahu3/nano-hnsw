@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NanoHNSW // Embedded Small-World Vector Index</title>
+  <meta name="description" content="Interactive Small-World Proximity Graph & Cosine Vector Search Engine by Subrat Sahu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Fira+Code:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #04070d; --card: rgba(12, 18, 30, 0.88); --border: rgba(0, 240, 255, 0.25);
+      --cyan: #00f0ff; --purple: #a855f7; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --mono: 'Fira Code', monospace; --tech: 'Chakra Petch', sans-serif; --body: 'Space Grotesk', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--body); line-height: 1.55;
+      background-image: radial-gradient(circle at 75% 20%, rgba(0,240,255,0.07), transparent 45%),
+                        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      min-height: 100vh; padding-bottom: 4rem;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(0,240,255,0.18); margin-bottom: 2rem; flex-wrap: wrap; gap: 12px; }
+    .brand { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .brand span { color: var(--cyan); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-nav { font-family: var(--tech); font-size: 0.82rem; padding: 6px 14px; border-radius: 5px; text-decoration: none; color: var(--cyan); border: 1px solid var(--border); background: rgba(0,240,255,0.06); }
+    .btn-nav:hover { background: rgba(0,240,255,0.18); }
+    .pill { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--green); border: 1px solid var(--green); background: rgba(16,185,129,0.1); padding: 3px 10px; border-radius: 20px; margin-bottom: 0.75rem; }
+    h1 { font-family: var(--tech); font-size: 2.3rem; line-height: 1.15; margin-bottom: 0.5rem; }
+    h1 span { color: var(--cyan); }
+    .sub { color: var(--muted); max-width: 820px; }
+    .grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 1.5rem; margin-top: 1.5rem; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+    .card-title { font-family: var(--mono); font-size: 0.85rem; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    canvas { width: 100%; height: 380px; background: #02050a; border: 1px solid rgba(0,240,255,0.2); border-radius: 8px; cursor: crosshair; display: block; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 0.75rem; }
+    .btn { background: linear-gradient(135deg, var(--cyan), #0284c7); color: #020617; font-family: var(--tech); font-weight: 700; font-size: 0.83rem; padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; }
+    .btn-sec { background: rgba(168,85,247,0.18); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.5); }
+    .btn-active { box-shadow: 0 0 0 2px #fff, 0 0 14px var(--cyan); }
+    .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid rgba(255,255,255,0.15); }
+    input[type="text"], input[type="number"] { width: 100%; background: #02050a; border: 1px solid rgba(0,240,255,0.3); color: #fff; font-family: var(--mono); font-size: 0.82rem; padding: 8px 10px; border-radius: 6px; outline: none; }
+    .log { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; font-family: var(--mono); font-size: 0.78rem; color: var(--green); max-height: 220px; overflow-y: auto; white-space: pre-wrap; margin-top: 1rem; }
+    .legend { display: flex; gap: 14px; font-family: var(--mono); font-size: 0.73rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a href="https://github.com/subratsahu3/nano-hnsw" class="brand" target="_blank"><span>//</span> NanoHNSW <span>v0.1.0</span></a>
+    <div class="nav-links">
+      <a href="https://subratsahu3.github.io/systems/" class="btn-nav">← All 10 Systems</a>
+      <a href="https://subratsahu3.github.io/" class="btn-nav">Portfolio</a>
+      <a href="https://github.com/subratsahu3/nano-hnsw" target="_blank" class="btn-nav">GitHub Repo ↗</a>
+    </div>
+  </nav>
+
+  <section>
+    <span class="pill">● EMBEDDED VECTOR ENGINE // ZERO C++ DEPENDENCIES</span>
+    <h1><span>NanoHNSW</span> — Small-World Proximity Graph Index</h1>
+    <p class="sub">
+      Pure-math Approximate Nearest Neighbor (ANN) vector search engine using cosine similarity and greedy graph traversal. Click on the vector plane to insert vectors or run live nearest-neighbor queries.
+    </p>
+  </section>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-title">
+        <span>2D Cosine Vector Manifold (Interactive Canvas)</span>
+        <span id="mode-label" style="color:var(--amber);">MODE: QUERY</span>
+      </div>
+      <canvas id="vec-canvas" width="680" height="380"></canvas>
+      <div class="row">
+        <button class="btn btn-active" id="btn-mode-query" onclick="setMode('query')">Click to Query</button>
+        <button class="btn btn-sec" id="btn-mode-insert" onclick="setMode('insert')">Click to Insert Node</button>
+        <button class="btn btn-ghost" onclick="seedRandom(12)">+12 Random Vectors</button>
+        <button class="btn btn-ghost" onclick="resetIndex()">Reset Graph</button>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:#00f0ff;"></span>Indexed Vector</span>
+        <span><span class="dot" style="background:#f59e0b;"></span>Query Point</span>
+        <span><span class="dot" style="background:#10b981;"></span>Top-K Nearest Matches</span>
+        <span><span class="dot" style="background:#a855f7;"></span>Greedy Traversal Path</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>N-D Query & Traversal Log</span></div>
+      <label style="font-family:var(--mono); font-size:0.76rem; color:var(--muted);">Manual Vector (x, y, z) or Top-K</label>
+      <div class="row" style="margin-top:4px;">
+        <input type="text" id="manual-vec" value="0.85, 0.25, 0.10" style="flex:1;" />
+        <input type="number" id="topk-input" value="3" min="1" max="10" style="width:70px;" />
+      </div>
+      <div class="row">
+        <button class="btn" onclick="runManualQuery()">Search Vector</button>
+        <button class="btn btn-sec" onclick="insertManualVec()">Insert Vector</button>
+      </div>
+      <div class="log" id="search-log">// Click anywhere on the canvas to run a live greedy graph walk.</div>
+      <div style="margin-top:1rem; font-family:var(--mono); font-size:0.75rem; color:var(--muted);" id="graph-stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  class NanoVectorIndex {
+    constructor(dim = 3, maxNeighbors = 4) {
+      this.dim = dim;
+      this.maxNeighbors = maxNeighbors;
+      this.vectors = [];
+      this.graph = [];
+      this.points2D = [];
+    }
+
+    static cosineDistance(v1, v2) {
+      let dot = 0, n1 = 0, n2 = 0;
+      for (let i = 0; i < v1.length; i++) {
+        dot += v1[i] * v2[i];
+        n1 += v1[i] * v1[i];
+        n2 += v2[i] * v2[i];
+      }
+      const denom = Math.sqrt(n1) * Math.sqrt(n2);
+      if (denom === 0) return 1.0;
+      return 1.0 - Math.max(-1.0, Math.min(1.0, dot / denom));
+    }
+
+    insert(vec, px = null, py = null) {
+      const idx = this.vectors.length;
+      this.vectors.push([...vec]);
+      this.graph.push([]);
+      this.points2D.push(px !== null ? { x: px, y: py } : {
+        x: Math.max(20, Math.min(660, 340 + vec[0] * 240)),
+        y: Math.max(20, Math.min(360, 190 - vec[1] * 150))
+      });
+      if (idx === 0) return idx;
+
+      const k = Math.min(this.maxNeighbors, idx);
+      const dists = [];
+      for (let i = 0; i < idx; i++) {
+        dists.push({ d: NanoVectorIndex.cosineDistance(vec, this.vectors[i]), i });
+      }
+      dists.sort((a, b) => a.d - b.d);
+
+      for (let m = 0; m < k; m++) {
+        const nb = dists[m].i;
+        this.graph[idx].push(nb);
+        if (!this.graph[nb].includes(idx)) {
+          this.graph[nb].push(idx);
+          if (this.graph[nb].length > this.maxNeighbors * 2) this.graph[nb].shift();
+        }
+      }
+      return idx;
+    }
+
+    search(query, topK = 3) {
+      if (this.vectors.length === 0) return { results: [], path: [], visitedCount: 0 };
+      let curr = 0;
+      let currDist = NanoVectorIndex.cosineDistance(query, this.vectors[curr]);
+      const visited = new Set([curr]);
+      const path = [curr];
+
+      let changed = true;
+      while (changed) {
+        changed = false;
+        let bestNext = -1;
+        for (const nb of this.graph[curr]) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            const d = NanoVectorIndex.cosineDistance(query, this.vectors[nb]);
+            if (d < currDist) {
+              currDist = d;
+              bestNext = nb;
+              changed = true;
+            }
+          }
+        }
+        if (bestNext !== -1) {
+          curr = bestNext;
+          path.push(curr);
+        }
+      }
+
+      const scored = Array.from(visited).map(i => ({
+        id: i,
+        dist: NanoVectorIndex.cosineDistance(query, this.vectors[i])
+      })).sort((a, b) => a.dist - b.dist);
+
+      return { results: scored.slice(0, topK), path, visitedCount: visited.size };
+    }
+  }
+
+  let index = new NanoVectorIndex(3, 4);
+  let mode = 'query';
+  let lastQueryPt = null;
+  let lastSearch = null;
+
+  function setMode(m) {
+    mode = m;
+    document.getElementById("mode-label").textContent = "MODE: " + m.toUpperCase();
+    document.getElementById("btn-mode-query").classList.toggle("btn-active", m === "query");
+    document.getElementById("btn-mode-insert").classList.toggle("btn-active", m === "insert");
+  }
+
+  function toVecFromCanvas(x, y) {
+    const nx = (x - 340) / 260;
+    const ny = (190 - y) / 160;
+    return [nx, ny, 0.35];
+  }
+
+  const canvas = document.getElementById("vec-canvas");
+  canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    const vec = toVecFromCanvas(x, y);
+
+    if (mode === "insert") {
+      const id = index.insert(vec, x, y);
+      document.getElementById("search-log").textContent = `[INSERTED] Node #${id} -> [${vec.map(v => v.toFixed(2)).join(", ")}]`;
+      lastSearch = null;
+      draw();
+    } else {
+      lastQueryPt = { x, y };
+      executeSearch(vec);
+    }
+  });
+
+  function executeSearch(vec) {
+    const topK = parseInt(document.getElementById("topk-input").value, 10) || 3;
+    lastSearch = index.search(vec, topK);
+    const lines = [
+      `[QUERY] [${vec.map(v => v.toFixed(3)).join(", ")}]`,
+      `[GRAPH WALK] Visited ${lastSearch.visitedCount}/${index.vectors.length} nodes`,
+      `[PATH] ${lastSearch.path.map(id => "#" + id).join(" -> ")}`,
+      `--- Top-${topK} Nearest Neighbors ---`,
+      ...lastSearch.results.map((r, rank) => `  ${rank + 1}. Node #${r.id} (cosine_dist = ${r.dist.toFixed(5)})`)
+    ];
+    document.getElementById("search-log").textContent = lines.join("\n");
+    draw();
+  }
+
+  function runManualQuery() {
+    const parts = document.getElementById("manual-vec").value.split(",").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return;
+    lastQueryPt = { x: 340 + parts[0] * 240, y: 190 - parts[1] * 150 };
+    executeSearch(parts);
+  }
+
+  function insertManualVec() {
+    const parts = document.getElementById("manual-vec").value.split(",").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return;
+    const id = index.insert(parts);
+    document.getElementById("search-log").textContent = `[INSERTED] Node #${id} -> [${parts.join(", ")}]`;
+    draw();
+  }
+
+  function seedRandom(n) {
+    for (let i = 0; i < n; i++) {
+      const x = 40 + Math.random() * 600;
+      const y = 30 + Math.random() * 320;
+      index.insert(toVecFromCanvas(x, y), x, y);
+    }
+    draw();
+  }
+
+  function resetIndex() {
+    index = new NanoVectorIndex(3, 4);
+    lastQueryPt = null;
+    lastSearch = null;
+    seedRandom(14);
+    lastQueryPt = { x: 450, y: 120 };
+    executeSearch(toVecFromCanvas(450, 120));
+  }
+
+  function draw() {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Axes
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.beginPath();
+    ctx.moveTo(340, 0); ctx.lineTo(340, 380);
+    ctx.moveTo(0, 190); ctx.lineTo(680, 190);
+    ctx.stroke();
+
+    // Graph edges
+    ctx.strokeStyle = "rgba(0,240,255,0.16)";
+    ctx.lineWidth = 1;
+    index.graph.forEach((nbs, i) => {
+      const p1 = index.points2D[i];
+      nbs.forEach(nb => {
+        const p2 = index.points2D[nb];
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      });
+    });
+
+    // Traversal path
+    const topIds = new Set(lastSearch ? lastSearch.results.map(r => r.id) : []);
+    if (lastSearch && lastSearch.path.length > 1) {
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      lastSearch.path.forEach((id, idx) => {
+        const p = index.points2D[id];
+        if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+
+    // Nodes
+    index.points2D.forEach((p, i) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, topIds.has(i) ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = topIds.has(i) ? "#10b981" : "#00f0ff";
+      ctx.fill();
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10px monospace";
+      ctx.fillText("#" + i, p.x + 8, p.y + 3);
+    });
+
+    // Query marker
+    if (lastQueryPt) {
+      ctx.beginPath();
+      ctx.arc(lastQueryPt.x, lastQueryPt.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    const edgeCount = index.graph.reduce((acc, g) => acc + g.length, 0) / 2;
+    document.getElementById("graph-stats").textContent = `Indexed Vectors: ${index.vectors.length} | Small-World Edges: ${Math.floor(edgeCount)} | Max Degree: ${index.maxNeighbors * 2}`;
+  }
+
+  resetIndex();
+</script>
+</body>
+</html>
